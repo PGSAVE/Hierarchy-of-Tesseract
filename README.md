@@ -11,3 +11,20 @@ The fractal is built on the principle of the Sierpinski trigon, but with some mo
 
 here you can see Sierpinski triangles
 
+
+## Research: going to 4D
+
+Research journal (in Russian): [research/RESEARCH.md](research/RESEARCH.md).
+Interactive 4D viewer: open [viewer/index.html](viewer/index.html) in a browser.
+
+* The hexagon drawn by `main.rs` is the exact shadow of a 3D fractal, the octahedron flake
+  (rule ±e₁, ±e₂, ±e₃, viewed along (1,1,1)). The "cubes" are its stepped corners.
+* The same rule in 4D (±e₁…±e₄) runs on every other vertex of a tesseract, and the fractal
+  it draws is the graph of W = X xor Y xor Z over a cube.
+* Slicing it at W = const gives Sierpinski tetrahedra.
+
+![hexagon and its 3D preimage](research/figures/e1_summary.png)
+![4D fractal as a cube coloured by W](research/figures/e4_cube_W.png)
+![slices W = const](research/figures/e3_slices_montage.png)
+
+Reproduce: `pip install numpy pillow && python research/experiments.py`

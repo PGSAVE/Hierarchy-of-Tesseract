@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Иерархия тессеракта</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --ground: #0d1017;
+    --panel: #141925;
+    --raised: #1b2130;
+    --line: #283044;
+    --ink: #dde2ec;
+    --muted: #8b94a8;
+    --accent: #e3a857;
+    --accent-ink: #1a1307;
+    --focus: #f2c98a;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+    --display: "Literata", Georgia, "Times New Roman", serif;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font: 14px/1.5 var(--sans);
+    padding-inline: 16px;
+    padding-block: 16px;
+    box-sizing: border-box;
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    max-width: 1320px;
+    margin-inline: auto;
+    align-items: start;
+  }
+  .stage { position: relative; display: grid; gap: 8px; justify-items: center; }
+  canvas#view {
+    width: min(100%, calc(100dvh - 64px));
+    min-width: min(100%, 320px);
+    aspect-ratio: 1;
+    max-width: 100%;
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    touch-action: none;
+    cursor: grab;
+    display: block;
+  }
+  canvas#view.dragging { cursor: grabbing; }
+  .hud {
+    display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between;
+    width: min(100%, calc(100dvh - 64px)); min-width: min(100%, 320px);
+    font: 12px/1.4 var(--mono); color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .hud b { color: var(--ink); font-weight: 500; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 18px;
+    display: grid;
+    gap: 18px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  h1 {
+    font: 600 26px/1.15 var(--display);
+    margin: 0 0 6px;
+    text-wrap: balance;
+    letter-spacing: 0.005em;
+  }
+  .lede { margin: 0; color: var(--muted); max-width: 60ch; }
+  .group { display: grid; gap: 8px; }
+  .label {
+    font: 500 11px/1.2 var(--sans);
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+  }
+  .presets { display: grid; gap: 6px; }
+  .preset {
+    all: unset;
+    display: grid; gap: 2px;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--raised);
+    cursor: pointer;
+  }
+  .preset span { font-weight: 600; }
+  .preset small { color: var(--muted); font-size: 12px; }
+  .preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .preset:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .info {
+    margin: 0; padding: 10px 12px;
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--ink);
+  }
+  .row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 52px 34px; gap: 8px; align-items: center; }
+  .row .name { font: 500 12px var(--mono); color: var(--ink); }
+  .row output { font: 12px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+  .spin {
+    all: unset; cursor: pointer; text-align: center;
+    border: 1px solid var(--line); border-radius: 5px; height: 26px; line-height: 26px;
+    color: var(--muted); font-size: 12px;
+  }
+  .spin[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button {
+    all: unset; flex: 1; text-align: center; padding: 6px 4px; cursor: pointer;
+    font-size: 12.5px; color: var(--muted); background: var(--raised);
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+  .sub { display: grid; gap: 6px; padding-left: 24px; }
+  .sub[aria-disabled="true"] { opacity: 0.45; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    all: unset; cursor: pointer; padding: 7px 12px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--raised); font-size: 13px;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .legend { display: grid; gap: 4px; }
+  .legend .bar { height: 8px; border-radius: 4px; }
+  .legend .ends { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
+  .findings { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink); }
+  .findings li::marker { color: var(--accent); }
+  .findings em { font-style: normal; font-family: var(--mono); font-size: 12.5px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
+  @media (max-width: 860px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .panel { max-height: none; overflow: visible; }
+    canvas#view, .hud { width: 100%; }
+  }
+</style>
+
+<main class="app">
+  <section class="stage" aria-label="Изображение фрактала">
+    <canvas id="view" width="900" height="900" aria-label="Проекция четырёхмерного фрактала; тяните, чтобы вращать"></canvas>
+    <div class="hud" id="hud">
+      <span>точек <b id="stPts">0</b></span>
+      <span id="stSlice"></span>
+      <span>тяните мышью: <b id="stDrag">вращение 3D</b></span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <header>
+      <h1>Иерархия тессеракта</h1>
+      <p class="lede">Правило из main.rs, шаг на полпути к случайной вершине, перенесённое в 3D и 4D. Скрытая четвёртая координата W показана цветом.</p>
+    </header>
+
+    <div class="group">
+      <div class="label">Фигура</div>
+      <div class="presets" id="presets"></div>
+      <p class="info" id="info"></p>
+    </div>
+
+    <div class="group">
+      <div class="label">Вращение в 4D, плоскости с осью W</div>
+      <div class="row"><span class="name">XW</span><input id="xw" type="range" min="-180" max="180" step="0.5" value="0"><output id="xwO">0°</output><button class="spin" id="xwA" aria-pressed="false" title="Вращать автоматически">▶</button></div>
+      <div class="row"><span class="name">YW</span><input id="yw" type="range" min="-180" max="180" step="0.5" value="0"><output id="ywO">0°</output><button class="spin" id="ywA" aria-pressed="false" title="Вращать автоматически">▶</button></div>
+      <div class="row"><span class="name">ZW</span><input id="zw" type="range" min="-180" max="180" step="0.5" value="0"><output id="zwO">0°</output><button class="spin" id="zwA" aria-pressed="false" title="Вращать автоматически">▶</button></div>
+      <div class="row"><span class="name">темп</span><input id="speed" type="range" min="2" max="60" step="1" value="14"><output id="speedO">14°/с</output><span></span></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Мышь и палец вращают</div>
+      <div class="seg" id="dragMode">
+        <button id="drag3" aria-pressed="true">в 3D (камера)</button>
+        <button id="drag4" aria-pressed="false">в 4D (XW, YW)</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="label">Проекция и срез</div>
+      <label class="check"><input type="checkbox" id="persp"> 4D-перспектива (ближнее по W крупнее)</label>
+      <label class="check"><input type="checkbox" id="slice"> Срез по W: только точки с W ≈ W₀</label>
+      <div class="sub" id="sliceSub" aria-disabled="true">
+        <div class="row"><span class="name">W₀</span><input id="sliceW" type="range" min="0" max="1" step="0.001" value="0.5"><output id="sliceWO">0.50</output><span></span></div>
+        <div class="row"><span class="name">±</span><input id="sliceT" type="range" min="0.004" max="0.1" step="0.002" value="0.02"><output id="sliceTO">0.02</output><span></span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="label">Изображение</div>
+      <div class="seg" id="renderMode">
+        <button data-r="surface" aria-pressed="true">поверхность</button>
+        <button data-r="cloud" aria-pressed="false">облако (плотность)</button>
+      </div>
+      <div class="label">Цвет</div>
+      <div class="seg" id="colourMode">
+        <button data-c="w" aria-pressed="true">W</button>
+        <button data-c="depth" aria-pressed="false">глубина</button>
+        <button data-c="mono" aria-pressed="false">плотность</button>
+      </div>
+      <div class="legend" id="legend">
+        <div class="bar" id="legendBar"></div>
+        <div class="ends"><span id="legLo">W мин</span><span id="legHi">W макс</span></div>
+      </div>
+      <div class="row"><span class="name">свет</span><input id="gain" type="range" min="0.3" max="3" step="0.05" value="1"><output id="gainO">1.00</output><span></span></div>
+      <label class="check"><input type="checkbox" id="edges" checked> Каркас многогранника</label>
+      <div class="actions"><button class="btn" id="reset">Сбросить вид</button><button class="btn primary" id="tour">Показать срезы W</button></div>
+    </div>
+
+    <hr>
+
+    <div class="group">
+      <div class="label">Что выяснилось</div>
+      <ol class="findings">
+        <li>Ваш шестиугольник — тень трёхмерного фрактала: правило ±e₁, ±e₂, ±e₃ (октаэдр), вид вдоль диагонали <em>(1,1,1)</em>. Углы через один ближе и дальше, поэтому видны кубы.</li>
+        <li>В 3D и 4D копии не перекрываются: после n шагов ровно <em>6ⁿ</em> и <em>8ⁿ</em> разных точек. Размерности <em>log₂6 ≈ 2,585</em> и ровно <em>3</em>.</li>
+        <li>В 4D правило ±e₁…±e₄ работает на вершинах тессеракта через одну (16-ячейник). Фрактал оказывается графиком функции <em>W = X xor Y xor Z</em> над кубом: проверено численно с точностью 10⁻⁹.</li>
+        <li>Срез W = const даёт тетраэдр Серпинского. При движении W от 0 до 1 он перестраивается в зеркальный.</li>
+        <li>В плоскости Коксетера (восьмиугольник) резких линий нет: эта проекция не ложится на решётку.</li>
+      </ol>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const TAU = Math.PI * 2, DEG = Math.PI / 180;
+
+  // ---------------------------------------------------------------- geometry
+  const cross = (n) => { const V = []; for (let i = 0; i < n; i++) for (const s of [1, -1]) { const v = new Array(n).fill(0); v[i] = s; V.push(v); } return V; };
+  const cube = (n, h) => { const V = []; for (let m = 0; m < (1 << n); m++) { const v = []; for (let i = 0; i < n; i++) v.push(((m >> i) & 1 ? 1 : -1) * h); V.push(v); } return V; };
+  const r2 = Math.SQRT1_2, r3 = 1 / Math.sqrt(3), r6 = 1 / Math.sqrt(6);
+  const k4 = [0, 1, 2, 3];
+
+  const edgesCross = (V) => { const E = []; for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) if ((i >> 1) !== (j >> 1)) E.push([i, j]); return E; };
+  const edgesCube = (V) => { const E = []; for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) { const d = i ^ j; if ((d & (d - 1)) === 0) E.push([i, j]); } return E; };
+  const edgesAll = (V) => { const E = []; for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) E.push([i, j]); return E; };
+
+  const PRESETS = {
+    hex: {
+      title: "Шестиугольник из main.rs", sub: "3D: октаэдр ±e₁, ±e₂, ±e₃, шаг ½",
+      V: cross(3), step: 0.5,
+      F: [[2 * r6, -r6, -r6], [0, r2, -r2], [r3, r3, r3], [0, 0, 0]],
+      edges: edgesCross, view: { yaw: 0, pitch: 0, colour: "depth", persp: false, render: "cloud" },
+      info: "Ваш исходный рисунок. Сейчас вы смотрите вдоль диагонали (1,1,1), и получается тот же шестиугольник, что в main.rs. Потяните мышью: плоская картинка окажется тенью объёмного фрактала, октаэдрической «снежинки» размерности log₂6 ≈ 2,585. Цвет показывает глубину: красное ближе.",
+    },
+    cell16: {
+      title: "16-ячейник, 4D-версия", sub: "4D: ±e₁…±e₄ = вершины тессеракта через одну",
+      V: cross(4), step: 0.5,
+      F: [[.5, .5, -.5, -.5], [.5, -.5, .5, -.5], [.5, -.5, -.5, .5], [.5, .5, .5, .5]],
+      edges: edgesCross, view: { yaw: 0.62, pitch: 0.48, colour: "w", persp: false, render: "surface" },
+      info: "То же правило в 4D. Если убрать ось W, тень получается сплошным кубом. Скрытая координата в каждой точке равна W = X xor Y xor Z, поэтому куб раскрашен клетками. Включите «Срез по W» или нажмите «Показать срезы W»: каждый срез — тетраэдр Серпинского.",
+    },
+    coxeter: {
+      title: "16-ячейник, плоскость Коксетера", sub: "4D → восьмиугольник",
+      V: cross(4), step: 0.5,
+      F: [k4.map(k => Math.cos(k * Math.PI / 4) * r2), k4.map(k => Math.sin(k * Math.PI / 4) * r2),
+          k4.map(k => Math.cos(3 * k * Math.PI / 4) * r2), k4.map(k => Math.sin(3 * k * Math.PI / 4) * r2)],
+      edges: edgesCross, view: { yaw: 0, pitch: 0, colour: "w", persp: false, render: "cloud" },
+      info: "Тот же 4D-фрактал, повёрнутый так, что 8 вершин ложатся в правильный восьмиугольник. Это прямой аналог вашего шестиугольника, но на решётку он не ложится, поэтому картина мягкая, без резких линий. Цвет — одна из двух скрытых координат.",
+    },
+    tet: {
+      title: "Тетраэдр Серпинского", sub: "3D: вершины куба через одну, шаг ½",
+      V: [[.5, .5, .5], [.5, -.5, -.5], [-.5, .5, -.5], [-.5, -.5, .5]], step: 0.5,
+      F: [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]],
+      edges: edgesAll, view: { yaw: 0.72, pitch: 0.55, colour: "depth", persp: false, render: "surface" },
+      info: "3D-ступенька той же лестницы: четыре вершины куба через одну. Это график функции X xor Y над квадратом. Именно такие тетраэдры получаются в срезах 4D-фрактала.",
+    },
+    tess: {
+      title: "Тессеракт из тессерактов", sub: "4D: 16 вершин тессеракта, сжатие в 3 раза",
+      V: cube(4, 0.5), step: 2 / 3,
+      F: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+      edges: edgesCube, view: { yaw: 0.5, pitch: 0.38, colour: "w", persp: true, xw: 12, yw: 8, render: "cloud" },
+      info: "Буквальная иерархия тессерактов: каждый тессеракт состоит из 16 тессерактов втрое меньше. Включена 4D-перспектива, поэтому дальний по W куб виден внутри ближнего, как на классическом рисунке тессеракта. Покрутите XW.",
+    },
+  };
+
+  // Map each preset's vertices into its 4D frame once.
+  for (const key in PRESETS) {
+    const p = PRESETS[key];
+    p.V4 = p.V.map(v => p.F.map(row => row.reduce((s, a, i) => s + a * v[i], 0)));
+    p.E = p.edges(p.V);
+    p.R = Math.max(...p.V4.map(v => Math.hypot(...v)));
+  }
+
+  // ---------------------------------------------------------------- state
+  const S = {
+    preset: "cell16", xw: 0, yw: 0, zw: 0, yaw: 0, pitch: 0,
+    persp: false, slice: false, sliceW: 0.5, sliceT: 0.02,
+    colour: "w", render: "surface", gain: 1, edges: true, speed: 14,
+    auto: { xw: false, yw: false, zw: false }, drag4d: false,
+  };
+  let dirty = true, tourT = -1;
+
+  // ---------------------------------------------------------------- random + chaos game
+  let seed = 0x9e3779b9 >>> 0;
+  const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
+
+  const STORE = 1200000;
+  const pts = new Float32Array(STORE * 4);
+  let chain = [0, 0, 0, 0];
+
+  function stepChain(p, n, out, off) {
+    const V = p.V4, m = V.length, s = p.step;
+    let [x, y, z, w] = chain;
+    for (let i = 0; i < n; i++) {
+      const v = V[(rnd() * m) | 0];
+      x += s * (v[0] - x); y += s * (v[1] - y); z += s * (v[2] - z); w += s * (v[3] - w);
+      if (out) { const o = off + i * 4; out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = w; }
+    }
+    chain = [x, y, z, w];
+  }
+
+  function regenerate() {
+    const p = PRESETS[S.preset];
+    chain = [0, 0, 0, 0];
+    stepChain(p, 60, null, 0);
+    stepChain(p, STORE, pts, 0);
+  }
+
+  // ---------------------------------------------------------------- view matrix
+  function mul(A, B) { const C = []; for (let i = 0; i < 4; i++) { C.push([]); for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += A[i][k] * B[k][j]; C[i].push(s); } } return C; }
+  function rot(i, j, a) { const R = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; const c = Math.cos(a), s = Math.sin(a); R[i][i] = c; R[i][j] = -s; R[j][i] = s; R[j][j] = c; return R; }
+  function viewMatrix() {
+    let M = mul(rot(0, 3, S.xw * DEG), mul(rot(1, 3, S.yw * DEG), rot(2, 3, S.zw * DEG)));
+    M = mul(rot(0, 2, S.yaw), M);
+    M = mul(rot(1, 2, S.pitch), M);
+    return M;
+  }
+
+  // ---------------------------------------------------------------- canvas + buffers
+  const cv = $("view"), ctx = cv.getContext("2d");
+  let W = 0, H = 0, cnt, acc, zbuf, tbuf, img, img32;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const size = Math.max(300, Math.min(1000, Math.round(cv.clientWidth * dpr)));
+    if (size === W) return;
+    W = H = size; cv.width = W; cv.height = H;
+    cnt = new Float32Array(W * H); acc = new Float32Array(W * H);
+    zbuf = new Float32Array(W * H); tbuf = new Float32Array(W * H);
+    img = ctx.createImageData(W, H); img32 = new Uint32Array(img.data.buffer);
+    dirty = true;
+  }
+
+  // colour table: blue → cyan → green → yellow → red
+  const STOPS = [[0, [44, 63, 174]], [0.25, [31, 163, 196]], [0.5, [63, 191, 90]], [0.75, [232, 197, 58]], [1, [226, 70, 47]]];
+  const LUT = [];
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0; while (k < STOPS.length - 2 && t > STOPS[k + 1][0]) k++;
+    const [t0, c0] = STOPS[k], [t1, c1] = STOPS[k + 1], f = (t - t0) / (t1 - t0);
+    LUT.push(c0.map((c, j) => c + f * (c1[j] - c)));
+  }
+  $("legendBar").style.background = `linear-gradient(90deg, ${STOPS.map(([t, c]) => `rgb(${c}) ${t * 100}%`).join(", ")})`;
+  const MONO = [243, 230, 200], GROUND = [13, 16, 23];
+
+  // ---------------------------------------------------------------- projection
+  let M, scale, cx, cy, pd, tMin, tMax, wMin, wMax, total = 0;
+
+  function setupFrame() {
+    const p = PRESETS[S.preset];
+    M = viewMatrix();
+    pd = 3 * p.R;
+    const persScale = S.persp ? pd / (pd - p.R) : 1;
+    scale = (W / 2) * 0.9 / (p.R * persScale);
+    cx = W / 2; cy = H / 2;
+    // ranges of the hidden W and the depth over the hull vertices (they bound all points)
+    wMin = Infinity; wMax = -Infinity; let zMin = Infinity, zMax = -Infinity;
+    for (const v of p.V4) {
+      const w = M[3][0] * v[0] + M[3][1] * v[1] + M[3][2] * v[2] + M[3][3] * v[3];
+      const s = S.persp ? pd / (pd - w) : 1;
+      const z = (M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2] + M[2][3] * v[3]) * s;
+      wMin = Math.min(wMin, w); wMax = Math.max(wMax, w); zMin = Math.min(zMin, z); zMax = Math.max(zMax, z);
+    }
+    if (S.colour === "depth") { tMin = zMin; tMax = zMax; } else { tMin = wMin; tMax = wMax; }
+  }
+
+  function accumulate(src, n) {
+    const m00 = M[0][0], m01 = M[0][1], m02 = M[0][2], m03 = M[0][3];
+    const m10 = M[1][0], m11 = M[1][1], m12 = M[1][2], m13 = M[1][3];
+    const m20 = M[2][0], m21 = M[2][1], m22 = M[2][2], m23 = M[2][3];
+    const m30 = M[3][0], m31 = M[3][1], m32 = M[3][2], m33 = M[3][3];
+    const persp = S.persp, useDepth = S.colour === "depth", surface = S.render === "surface";
+    const span = tMax - tMin > 1e-9 ? 1 / (tMax - tMin) : 0;
+    const slice = S.slice, w0 = wMin + S.sliceW * (wMax - wMin), th = S.sliceT * (wMax - wMin);
+    for (let i = 0, o = 0; i < n; i++, o += 4) {
+      const x = src[o], y = src[o + 1], z = src[o + 2], w = src[o + 3];
+      const ww = m30 * x + m31 * y + m32 * z + m33 * w;
+      if (slice && Math.abs(ww - w0) > th) continue;
+      const s = persp ? pd / (pd - ww) : 1;
+      const X = (m00 * x + m01 * y + m02 * z + m03 * w) * s;
+      const Y = (m10 * x + m11 * y + m12 * z + m13 * w) * s;
+      const px = (cx + X * scale) | 0, py = (cy - Y * scale) | 0;
+      if (px < 0 || py < 0 || px >= W || py >= H) continue;
+      const Z = (m20 * x + m21 * y + m22 * z + m23 * w) * s;
+      const t = span ? ((useDepth ? Z : ww) - tMin) * span : 0.5;
+      const k = py * W + px;
+      cnt[k] += 1; acc[k] += t;
+      if (surface && Z > zbuf[k]) { zbuf[k] = Z; tbuf[k] = t; }
+    }
+    total += n;
+  }
+
+  function composite() {
+    let sum = 0, nz = 0;
+    for (let k = 0; k < cnt.length; k++) if (cnt[k] > 0) { sum += cnt[k]; nz++; }
+    const ref = Math.log1p(nz ? (sum / nz) * 3 / S.gain : 1);
+    const mono = S.colour === "mono";
+    const [gr, gg, gb] = GROUND;
+    if (S.render === "surface") { compositeSurface(mono); return; }
+    for (let k = 0; k < cnt.length; k++) {
+      const c = cnt[k];
+      if (c === 0) { img32[k] = 0xff000000 | (gb << 16) | (gg << 8) | gr; continue; }
+      let v = Math.log1p(c) / ref; v = v > 1 ? 1 : Math.pow(v, 0.85);
+      const col = mono ? MONO : LUT[Math.min(255, Math.max(0, (acc[k] / c * 255) | 0))];
+      const r = gr + (col[0] - gr) * v, g = gg + (col[1] - gg) * v, b = gb + (col[2] - gb) * v;
+      img32[k] = 0xff000000 | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
+    }
+    ctx.putImageData(img, 0, 0);
+    if (S.edges) drawEdges();
+  }
+
+  // nearest point per pixel, lit by the slope of the depth buffer
+  const LIGHT = (() => { const l = [-0.45, 0.55, 0.7], n = Math.hypot(...l); return l.map(a => a / n); })();
+  function compositeSurface(mono) {
+    const [gr, gg, gb] = GROUND, k2 = scale / 2;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      if (cnt[k] === 0) { img32[k] = 0xff000000 | (gb << 16) | (gg << 8) | gr; continue; }
+      const z = zbuf[k];
+      const zl = x > 0 && cnt[k - 1] ? zbuf[k - 1] : z, zr = x < W - 1 && cnt[k + 1] ? zbuf[k + 1] : z;
+      const zu = y > 0 && cnt[k - W] ? zbuf[k - W] : z, zd = y < H - 1 && cnt[k + W] ? zbuf[k + W] : z;
+      // clamp slopes so speckle from sparse points does not turn into black noise
+      let gx = (zr - zl) * k2, gy = (zu - zd) * k2;
+      gx = gx > 3 ? 3 : gx < -3 ? -3 : gx; gy = gy > 3 ? 3 : gy < -3 ? -3 : gy;
+      const nn = Math.hypot(gx, gy, 1);
+      let lam = (-gx * LIGHT[0] - gy * LIGHT[1] + LIGHT[2]) / nn; lam = lam < 0 ? 0 : lam;
+      const v = 0.28 + 0.8 * lam;
+      const col = mono ? MONO : LUT[Math.min(255, Math.max(0, (tbuf[k] * 255) | 0))];
+      const r = Math.min(255, col[0] * v), g = Math.min(255, col[1] * v), b = Math.min(255, col[2] * v);
+      img32[k] = 0xff000000 | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
+    }
+    ctx.putImageData(img, 0, 0);
+    if (S.edges) drawEdges();
+  }
+
+  function projectVertex(v) {
+    const w = M[3][0] * v[0] + M[3][1] * v[1] + M[3][2] * v[2] + M[3][3] * v[3];
+    const s = S.persp ? pd / (pd - w) : 1;
+    const X = (M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2] + M[0][3] * v[3]) * s;
+    const Y = (M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2] + M[1][3] * v[3]) * s;
+    return [cx + X * scale, cy - Y * scale];
+  }
+
+  function drawEdges() {
+    const p = PRESETS[S.preset], P = p.V4.map(projectVertex);
+    ctx.save();
+    ctx.lineWidth = Math.max(1, W / 900);
+    ctx.strokeStyle = "rgba(235, 225, 205, 0.22)";
+    ctx.beginPath();
+    for (const [i, j] of p.E) { ctx.moveTo(P[i][0], P[i][1]); ctx.lineTo(P[j][0], P[j][1]); }
+    ctx.stroke();
+    ctx.fillStyle = "rgba(227, 168, 87, 0.85)";
+    for (const [x, y] of P) { ctx.beginPath(); ctx.arc(x, y, 2.2 * W / 900, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- main loop
+  const REFINE_CAP = 40_000_000, BATCH = 400000;
+  const scratch = new Float32Array(BATCH * 4);
+  let last = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    let moving = false;
+    for (const a of ["xw", "yw", "zw"]) if (S.auto[a]) {
+      S[a] = ((S[a] + S.speed * dt + 180) % 360 + 360) % 360 - 180; moving = true;
+    }
+    if (tourT >= 0) {
+      tourT += dt / 9;
+      S.sliceW = 0.5 - 0.5 * Math.cos(Math.min(tourT, 1) * TAU);
+      if (tourT >= 1) { tourT = -1; S.sliceW = 0; }
+      moving = true;
+    }
+    if (moving) syncControls();
+    if (dirty || moving) {
+      dirty = false;
+      cnt.fill(0); acc.fill(0); zbuf.fill(-Infinity); total = 0;
+      setupFrame();
+      accumulate(pts, STORE);
+      composite();
+    } else if (total < REFINE_CAP) {
+      stepChain(PRESETS[S.preset], BATCH, scratch, 0);
+      accumulate(scratch, BATCH);
+      composite();
+    }
+    $("stPts").textContent = total >= 1e6 ? (total / 1e6).toFixed(1).replace(".", ",") + " млн" : Math.round(total / 1e3) + " тыс";
+    $("stSlice").textContent = S.slice ? `срез W₀ = ${(wMin + S.sliceW * (wMax - wMin)).toFixed(3)}` : "";
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- controls
+  const presetBox = $("presets");
+  for (const key in PRESETS) {
+    const b = document.createElement("button");
+    b.className = "preset"; b.dataset.key = key; b.setAttribute("aria-pressed", "false");
+    b.innerHTML = `<span>${PRESETS[key].title}</span><small>${PRESETS[key].sub}</small>`;
+    b.addEventListener("click", () => loadPreset(key));
+    presetBox.appendChild(b);
+  }
+
+  function loadPreset(key) {
+    S.preset = key;
+    const v = PRESETS[key].view;
+    Object.assign(S, { yaw: v.yaw, pitch: v.pitch, colour: v.colour, render: v.render, persp: v.persp, xw: v.xw || 0, yw: v.yw || 0, zw: 0, slice: false });
+    S.auto = { xw: false, yw: false, zw: false }; tourT = -1;
+    regenerate(); syncControls(); dirty = true;
+  }
+
+  function syncControls() {
+    for (const b of presetBox.children) b.setAttribute("aria-pressed", String(b.dataset.key === S.preset));
+    $("info").textContent = PRESETS[S.preset].info;
+    for (const a of ["xw", "yw", "zw"]) {
+      $(a).value = S[a]; $(a + "O").textContent = Math.round(S[a]) + "°";
+      $(a + "A").setAttribute("aria-pressed", String(S.auto[a]));
+    }
+    $("speed").value = S.speed; $("speedO").textContent = S.speed + "°/с";
+    $("persp").checked = S.persp; $("slice").checked = S.slice; $("edges").checked = S.edges;
+    $("sliceSub").setAttribute("aria-disabled", String(!S.slice));
+    $("sliceW").value = S.sliceW; $("sliceWO").textContent = S.sliceW.toFixed(2);
+    $("sliceT").value = S.sliceT; $("sliceTO").textContent = S.sliceT.toFixed(3);
+    $("gain").value = S.gain; $("gainO").textContent = S.gain.toFixed(2);
+    for (const b of $("colourMode").children) b.setAttribute("aria-pressed", String(b.dataset.c === S.colour));
+    for (const b of $("renderMode").children) b.setAttribute("aria-pressed", String(b.dataset.r === S.render));
+    $("legend").hidden = S.colour === "mono";
+    $("legLo").textContent = S.colour === "depth" ? "дальше" : "W мин";
+    $("legHi").textContent = S.colour === "depth" ? "ближе" : "W макс";
+    $("drag3").setAttribute("aria-pressed", String(!S.drag4d)); $("drag4").setAttribute("aria-pressed", String(S.drag4d));
+    $("stDrag").textContent = S.drag4d ? "вращение 4D" : "вращение 3D";
+  }
+
+  const bindRange = (id, key, parse = parseFloat) => $(id).addEventListener("input", (e) => { S[key] = parse(e.target.value); syncControls(); dirty = true; });
+  bindRange("xw", "xw"); bindRange("yw", "yw"); bindRange("zw", "zw");
+  bindRange("speed", "speed"); bindRange("sliceW", "sliceW"); bindRange("sliceT", "sliceT"); bindRange("gain", "gain");
+  for (const a of ["xw", "yw", "zw"]) $(a + "A").addEventListener("click", () => { S.auto[a] = !S.auto[a]; syncControls(); dirty = true; });
+  $("persp").addEventListener("change", (e) => { S.persp = e.target.checked; syncControls(); dirty = true; });
+  $("slice").addEventListener("change", (e) => { S.slice = e.target.checked; tourT = -1; syncControls(); dirty = true; });
+  $("edges").addEventListener("change", (e) => { S.edges = e.target.checked; dirty = true; });
+  for (const b of $("renderMode").children) b.addEventListener("click", () => { S.render = b.dataset.r; syncControls(); dirty = true; });
+  for (const b of $("colourMode").children) b.addEventListener("click", () => { S.colour = b.dataset.c; syncControls(); dirty = true; });
+  $("drag3").addEventListener("click", () => { S.drag4d = false; syncControls(); });
+  $("drag4").addEventListener("click", () => { S.drag4d = true; syncControls(); });
+  $("reset").addEventListener("click", () => loadPreset(S.preset));
+  $("tour").addEventListener("click", () => {
+    if (S.preset !== "cell16") loadPreset("cell16");
+    S.slice = true; S.sliceT = 0.02; S.colour = "depth"; S.render = "surface"; S.edges = true; tourT = 0;
+    syncControls(); dirty = true;
+  });
+
+  // drag to rotate
+  let drag = null;
+  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); cv.classList.add("dragging"); });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
+    const fourD = S.drag4d || e.shiftKey;
+    if (fourD) {
+      S.xw = Math.max(-180, Math.min(180, S.xw + dx * 0.4));
+      S.yw = Math.max(-180, Math.min(180, S.yw - dy * 0.4));
+    } else {
+      S.yaw += dx * 0.008; S.pitch += dy * 0.008;
+    }
+    syncControls(); dirty = true;
+  });
+  const endDrag = () => { drag = null; cv.classList.remove("dragging"); };
+  cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+
+  new ResizeObserver(resize).observe(cv);
+  resize();
+  loadPreset("cell16");
+  requestAnimationFrame((t) => { last = t; frame(t); });
+})();
+</script>

@@ -207,6 +207,7 @@ def e6():
             ("segment {0,1} (control)", [(0,), (1,)], 1.0),
             ("Sierpinski triangle (control)", [(0, 0), (1, 0), (0, 1)], np.log2(3)),
             ("hexagon of main.rs", HEX_LATTICE, np.log2(9 - 3 * np.sqrt(3))),
+            ("its 1D shadow {-1,0,1} (Stern)", [(-1,), (0,), (1,)], np.log2(18 / (5 + np.sqrt(17)))),
             ("octahedron flake, 3D", CROSS(3), np.log2(6)),
             ("16-cell fractal, 4D", CROSS(4), 3.0)]:
         D2, lam = correlation_dimension(digits)
@@ -253,8 +254,29 @@ def e6():
     plt.close(fig)
 
 
+def e7():
+    """Cellular automaton: 'XOR of the six neighbours' draws the octahedron flake."""
+    # Over GF(2), (sum of the six shifts)^(2^n - 1) = prod_k (sum of shifts by 2^k), and the
+    # 6^n products are distinct points, so nothing cancels: the pattern at time 2^n - 1,
+    # started from one cell, is exactly the level-n point set of the chaos game.
+    V = cross_polytope(3).astype(np.int64)
+    for n in range(1, 5):
+        N = 2 ** n
+        a = np.zeros((2 * N + 1,) * 3, np.uint8)
+        a[N, N, N] = 1
+        for _ in range(2 ** n - 1):
+            a = (np.roll(a, 1, 0) ^ np.roll(a, -1, 0) ^ np.roll(a, 1, 1) ^ np.roll(a, -1, 1)
+                 ^ np.roll(a, 1, 2) ^ np.roll(a, -1, 2))
+        S = np.zeros((1, 3), np.int64)
+        for _ in range(n):
+            S = (2 * S[:, None, :] + V[None]).reshape(-1, 3)
+        same = {tuple(p - N) for p in np.argwhere(a)} == {tuple(p) for p in S}
+        assert same
+        print(f"   n = {n}: automaton at t = {2 ** n - 1} has {int(a.sum())} live cells = 6^{n}, equal to level set: {same}")
+
+
 if __name__ == "__main__":
-    todo = sys.argv[1:] or ["verify", "e1", "e2", "e3", "e4", "e5", "e6"]
+    todo = sys.argv[1:] or ["verify", "e1", "e2", "e3", "e4", "e5", "e6", "e7"]
     for name in todo:
         print(f"== {name}: {globals()[name].__doc__.strip().splitlines()[0]}")
         globals()[name]()

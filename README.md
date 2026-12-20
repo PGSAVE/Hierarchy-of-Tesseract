@@ -27,9 +27,20 @@ Interactive 4D viewer: open [viewer/index.html](viewer/index.html) in a browser.
   measure).
 * Its correlation dimension is exactly log2(9 - 3*sqrt(3)) = 1.92746 (a 2x2 transfer matrix),
   confirmed by pair counting. The octagonal 4D shadow gives 2.000.
+* Exact picture and full dimension spectrum: the path counts obey a "midpoint rule" (a 2D
+  relative of Stern's sequence); D1 = 1.96097, D3 = 0.5*log2(9*(sqrt(73) - 7)), local
+  dimensions range from log2(3) to log2(6). Draft note with proofs: research/note_draft.md.
+* Quantum version (tight binding on the octahedron flake): summed electron densities reproduce
+  the chaos-game picture, 38% of states at generation 6 are locked in small pieces, spectral
+  dimension is about 2.296.
+* Literature check: the XOR graph is known (Gibbons 2011; Tsuiki-Tsukamoto 2014); the number
+  log2(9 - 3*sqrt(3)) was not found. See research/literature_math.md and literature_physics.md.
+
+![exact density](research/figures/m_exact_density.png)
 
 ![hexagon and its 3D preimage](research/figures/e1_summary.png)
 ![4D fractal as a cube coloured by W](research/figures/e4_cube_W.png)
 ![slices W = const](research/figures/e3_slices_montage.png)
 
-Reproduce: `pip install numpy pillow matplotlib && python research/experiments.py`
+Reproduce: `pip install numpy scipy sympy pillow matplotlib`, then `python research/experiments.py`,
+`python research/quantum.py`, `python research/multifractal.py`.

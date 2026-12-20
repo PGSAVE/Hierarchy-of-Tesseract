@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chaos import (accumulate, chaos_chunks, correlation_dimension, coxeter_b4, cross_polytope,
-                   exact_chunks, fourier, level_set, look_at, montage, pair_density,
+                   exact_chunks, fourier, hypercube, level_set, look_at, montage, pair_density,
                    regular_polygon, save_depth, save_gray, save_phase, save_shaded, zbuffer)
 
 FIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
@@ -51,6 +51,14 @@ def verify():
     q = lambda t: np.floor(t * 2 ** 40).astype(np.int64)
     xor = (q(X[:, 0]) ^ q(X[:, 1]) ^ q(X[:, 2])) / 2 ** 40
     print("   max |W - X^Y^Z| over 500k points =", np.abs(W - xor).max())
+    # same statement in 5D: alternate vertices of the 5-cube (even number of minus signs),
+    # coordinates X_i = 1/2 - x_i; then X5 = X1 xor X2 xor X3 xor X4
+    V5 = hypercube(5) / 2
+    V5 = V5[(V5 < 0).sum(1) % 2 == 0]
+    g5 = next(iter(chaos_chunks(V5, n_points=300_000, chains=300_000, burn=60, seed=3)))
+    x5 = q(0.5 - g5)
+    print("   5D demihypercube: max |X5 - X1^X2^X3^X4| =",
+          np.abs(x5[:, 4] - (x5[:, 0] ^ x5[:, 1] ^ x5[:, 2] ^ x5[:, 3])).max() / 2 ** 40)
     H, _ = np.histogramdd(X, bins=8, range=[[0, 1]] * 3)
     print("   shadow on the cube, 512 cells: rel. std = %.3f (Poisson noise %.3f)"
           % (H.std() / H.mean(), 1 / np.sqrt(H.mean())))

@@ -22,9 +22,12 @@ Interactive 4D viewer: open [viewer/index.html](viewer/index.html) in a browser.
 * The same rule in 4D (±e₁…±e₄) runs on every other vertex of a tesseract, and the fractal
   it draws is the graph of W = X xor Y xor Z over a cube.
 * Slicing it at W = const gives Sierpinski tetrahedra.
+* Diffraction test: the Fourier transform of the `main.rs` point distribution never decays
+  along 2^n times its reciprocal lattice, so the distribution has no density (it is a singular
+  measure). The octagonal 4D shadow decays like q^-2.94 instead.
 
 ![hexagon and its 3D preimage](research/figures/e1_summary.png)
 ![4D fractal as a cube coloured by W](research/figures/e4_cube_W.png)
 ![slices W = const](research/figures/e3_slices_montage.png)
 
-Reproduce: `pip install numpy pillow && python research/experiments.py`
+Reproduce: `pip install numpy pillow matplotlib && python research/experiments.py`

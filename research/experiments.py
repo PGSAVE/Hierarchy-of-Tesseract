@@ -1,6 +1,6 @@
 """Reproduce every figure and number in RESEARCH.md.
 
-    pip install numpy pillow
+    pip install numpy pillow matplotlib
     python research/experiments.py            # all experiments
     python research/experiments.py e3 verify  # only some
 """
@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chaos import (accumulate, chaos_chunks, coxeter_b4, cross_polytope, exact_chunks,
-                   level_set, look_at, montage, save_depth, save_gray, save_phase,
-                   save_shaded, zbuffer)
+                   fourier, level_set, look_at, montage, regular_polygon, save_depth,
+                   save_gray, save_phase, save_shaded, zbuffer)
 
 FIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
 os.makedirs(FIG, exist_ok=True)
@@ -160,8 +160,85 @@ def e4():
         os.remove(p)
 
 
+HEX = regular_polygon(6)                    # the vertices of main.rs (unit radius)
+OCT = regular_polygon(8)                    # Coxeter-plane shadow of the 16-cell
+TRI = regular_polygon(3, np.pi / 2)         # Sierpinski triangle, known answer
+
+
+def e5():
+    """Diffraction: what X-rays would see if matter were distributed like the fractal."""
+    # 1. The rigorous test.  Hexagon vertices generate the triangular lattice L;
+    #    for G in the dual lattice, every step v.G is an integer, so
+    #    mu^(2pi 2^n G) = mu^(2pi G) for all n: the amplitude never decays.
+    b1, b2 = np.array([1, -1 / np.sqrt(3)]), np.array([0, 2 / np.sqrt(3)])
+    assert np.allclose(HEX @ b1, np.round(HEX @ b1)) and np.allclose(HEX @ b2, np.round(HEX @ b2))
+    print("-- hexagon: |mu^(2pi 2^n G)| for n = 0, 2, ..., 10")
+    for name, G in [("G = b1", b1), ("G = b1+b2", b1 + b2), ("G = 2b1+b2", 2 * b1 + b2)]:
+        vals = [abs(fourier(HEX, (2 * np.pi * 2 ** n * G)[None])[0]) for n in range(0, 12, 2)]
+        print(f"   {name:11s}", " ".join(f"{v:.6f}" for v in vals))
+    U = np.array([[0.0], [1.0]])
+    print("   control, uniform measure on [0,1]: |mu^(2pi m)| =",
+          [round(abs(fourier(U, np.array([[2 * np.pi * m]]))[0]), 12) for m in (1, 2, 3)])
+
+    # 2. Diffraction pictures: log10 |mu^|^2, bright = strong.
+    def picture(V, Q, N, path):
+        t = np.linspace(-Q, Q, N)
+        X, Y = np.meshgrid(t, -t)
+        I = np.abs(fourier(V, np.stack([X, Y], -1))) ** 2
+        L = np.clip((np.log10(I + 1e-12) + 6) / 6, 0, 1) ** 1.3
+        rgb = np.stack([L * 255, L * 236, L * 205], -1)
+        Image.fromarray(rgb.astype(np.uint8)).save(path)
+        return path
+    paths = [picture(V, Q, 700, f(f"_diff_{n}_{k}.png"))
+             for n, V in [("hex", HEX), ("oct", OCT)] for k, Q in enumerate([2 * np.pi * 6, 2 * np.pi * 48])]
+    montage(paths, f("e5_diffraction.png"), cols=2)
+    for p in paths:
+        os.remove(p)
+
+    # 3. Radially averaged intensity vs q.  If <|mu^|^2> ~ q^(-beta), the measure's
+    #    correlation dimension is min(beta, 2); beta > 2 means a square-integrable density.
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    rng = np.random.default_rng(0)
+    qs = 2 * np.pi * 2 ** np.arange(1, 11.01, 0.5)
+    curves = {}
+    for name, V in [("hex", HEX), ("oct", OCT), ("tri", TRI)]:
+        I = []
+        for q in qs:
+            n = 150_000
+            r = q * 2 ** (0.5 * rng.random(n) - 0.25)
+            a = 2 * np.pi * rng.random(n)
+            I.append((np.abs(fourier(V, np.stack([r * np.cos(a), r * np.sin(a)], 1))) ** 2).mean())
+        I = np.array(I)
+        tail = qs >= 2 * np.pi * 16
+        beta = -np.polyfit(np.log(qs[tail]), np.log(I[tail]), 1)[0]
+        curves[name] = (I, beta)
+        print(f"-- {name}: <|mu^|^2> ~ q^-{beta:.2f}")
+
+    plt.rcParams.update({"font.size": 11, "axes.edgecolor": "#8c8c8c", "axes.labelcolor": "#333333",
+                         "xtick.color": "#5c5c5c", "ytick.color": "#5c5c5c"})
+    fig, ax = plt.subplots(figsize=(8.2, 5.2), dpi=150)
+    names = {"hex": "шестиугольник (main.rs)", "oct": "восьмиугольник (4D-тень)", "tri": "треугольник Серпинского"}
+    colours = {"hex": "#257de0", "oct": "#f47230", "tri": "#00b894"}
+    for key in ["hex", "tri", "oct"]:
+        I, beta = curves[key]
+        ax.loglog(qs / (2 * np.pi), I, color=colours[key], lw=2, marker="o", ms=4,
+                  markeredgecolor="white", markeredgewidth=1)
+        ax.annotate(f"{names[key]}\nнаклон −" + f"{beta:.2f}".replace(".", ","), (qs[-1] / (2 * np.pi), I[-1]),
+                    xytext=(8, 0), textcoords="offset points", va="center", color="#333333", fontsize=10)
+    ax.set_xlabel("частота q / 2π (во сколько раз мельче деталь, чем фигура)")
+    ax.set_ylabel("средняя интенсивность ⟨|μ̂|²⟩")
+    ax.grid(True, which="major", color="#e6e6e6", lw=0.8)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_xlim(1.6, 2 ** 11 * 9)
+    fig.tight_layout()
+    fig.savefig(f("e5_decay.png"))
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    todo = sys.argv[1:] or ["verify", "e1", "e2", "e3", "e4"]
+    todo = sys.argv[1:] or ["verify", "e1", "e2", "e3", "e4", "e5"]
     for name in todo:
         print(f"== {name}: {globals()[name].__doc__.strip().splitlines()[0]}")
         globals()[name]()

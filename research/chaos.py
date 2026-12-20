@@ -95,6 +95,21 @@ def chaos_chunks(V, r=0.5, n_points=10_000_000, chains=20_000, burn=40,
             yield g
 
 
+def fourier(V, xi, step=0.5, K=60):
+    """Fourier transform of the attractor measure (its "diffraction amplitude").
+
+    The chaos-game limit is X = sum_k step (1-step)^(k-1) v_k with independent
+    uniform v_k, so  mu^(xi) = prod_k phi(step (1-step)^(k-1) xi),
+    phi(eta) = mean_j exp(i eta . v_j).  K factors are plenty: the k-th factor
+    differs from 1 by O(|xi|^2 (1-step)^(2k)).
+    """
+    V = np.asarray(V, float)
+    out = np.ones(np.shape(xi)[:-1], complex)
+    for k in range(K):
+        out *= np.exp(1j * (step * (1 - step) ** k * xi) @ V.T).mean(-1)
+    return out
+
+
 def level_set(V, n, r=0.5):
     """All points  sum_{k=1..n} r^(k-1) (1-r) v_k  (every address of length n)."""
     V = np.asarray(V, float)

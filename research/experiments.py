@@ -11,9 +11,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from chaos import (accumulate, chaos_chunks, coxeter_b4, cross_polytope, exact_chunks,
-                   fourier, level_set, look_at, montage, regular_polygon, save_depth,
-                   save_gray, save_phase, save_shaded, zbuffer)
+from chaos import (accumulate, chaos_chunks, correlation_dimension, coxeter_b4, cross_polytope,
+                   exact_chunks, fourier, level_set, look_at, montage, pair_density,
+                   regular_polygon, save_depth, save_gray, save_phase, save_shaded, zbuffer)
 
 FIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
 os.makedirs(FIG, exist_ok=True)
@@ -162,7 +162,6 @@ def e4():
 
 HEX = regular_polygon(6)                    # the vertices of main.rs (unit radius)
 OCT = regular_polygon(8)                    # Coxeter-plane shadow of the 16-cell
-TRI = regular_polygon(3, np.pi / 2)         # Sierpinski triangle, known answer
 
 
 def e5():
@@ -195,50 +194,67 @@ def e5():
     for p in paths:
         os.remove(p)
 
-    # 3. Radially averaged intensity vs q.  If <|mu^|^2> ~ q^(-beta), the measure's
-    #    correlation dimension is min(beta, 2); beta > 2 means a square-integrable density.
+
+# lattice coordinates of the same vertex sets, for the exact transfer-matrix computation
+HEX_LATTICE = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)]
+CROSS = lambda n: [tuple(r) for r in np.concatenate([np.eye(n, dtype=int), -np.eye(n, dtype=int)])]
+
+
+def e6():
+    """Correlation dimension: exact for lattice figures, pair counting for the octagon."""
+    print("-- exact D2 (transfer matrix)")
+    for name, digits, expect in [
+            ("segment {0,1} (control)", [(0,), (1,)], 1.0),
+            ("Sierpinski triangle (control)", [(0, 0), (1, 0), (0, 1)], np.log2(3)),
+            ("hexagon of main.rs", HEX_LATTICE, np.log2(9 - 3 * np.sqrt(3))),
+            ("octahedron flake, 3D", CROSS(3), np.log2(6)),
+            ("16-cell fractal, 4D", CROSS(4), 3.0)]:
+        D2, lam = correlation_dimension(digits)
+        assert abs(D2 - expect) < 1e-9
+        print(f"   {name:30s} D2 = {D2:.6f}   lambda = {lam:.6f}")
+    print("   hexagon: lambda = (3 + sqrt 3)/18, D2 = log2(9 - 3 sqrt 3)")
+
+    # Independent check by counting pairs of sampled points that share a cell.
+    # clustering = P(same cell) / P(same cell for a uniform distribution on the polygon).
+    ms = list(range(2, 12))
+    area = {"hex": 3 * np.sqrt(3) / 2, "oct": 2 * np.sqrt(2)}
+    curves = {}
+    for key, V in [("hex", HEX), ("oct", OCT)]:
+        S = pair_density(V, ms)
+        local = [np.log2(S[m] / S[m + 1]) for m in ms[:-1]]
+        curves[key] = np.array([S[m] * 4 ** m * area[key] / (2 * 1.0001) ** 2 for m in ms])
+        print(f"-- {key}: local D2 by scale:", " ".join(f"{x:.3f}" for x in local))
+        print(f"   {key}: clustering factor:  ", " ".join(f"{x:.3f}" for x in curves[key]))
+
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    rng = np.random.default_rng(0)
-    qs = 2 * np.pi * 2 ** np.arange(1, 11.01, 0.5)
-    curves = {}
-    for name, V in [("hex", HEX), ("oct", OCT), ("tri", TRI)]:
-        I = []
-        for q in qs:
-            n = 150_000
-            r = q * 2 ** (0.5 * rng.random(n) - 0.25)
-            a = 2 * np.pi * rng.random(n)
-            I.append((np.abs(fourier(V, np.stack([r * np.cos(a), r * np.sin(a)], 1))) ** 2).mean())
-        I = np.array(I)
-        tail = qs >= 2 * np.pi * 16
-        beta = -np.polyfit(np.log(qs[tail]), np.log(I[tail]), 1)[0]
-        curves[name] = (I, beta)
-        print(f"-- {name}: <|mu^|^2> ~ q^-{beta:.2f}")
-
     plt.rcParams.update({"font.size": 11, "axes.edgecolor": "#8c8c8c", "axes.labelcolor": "#333333",
                          "xtick.color": "#5c5c5c", "ytick.color": "#5c5c5c"})
-    fig, ax = plt.subplots(figsize=(8.2, 5.2), dpi=150)
-    names = {"hex": "шестиугольник (main.rs)", "oct": "восьмиугольник (4D-тень)", "tri": "треугольник Серпинского"}
-    colours = {"hex": "#257de0", "oct": "#f47230", "tri": "#00b894"}
-    for key in ["hex", "tri", "oct"]:
-        I, beta = curves[key]
-        ax.loglog(qs / (2 * np.pi), I, color=colours[key], lw=2, marker="o", ms=4,
-                  markeredgecolor="white", markeredgewidth=1)
-        ax.annotate(f"{names[key]}\nнаклон −" + f"{beta:.2f}".replace(".", ","), (qs[-1] / (2 * np.pi), I[-1]),
-                    xytext=(8, 0), textcoords="offset points", va="center", color="#333333", fontsize=10)
-    ax.set_xlabel("частота q / 2π (во сколько раз мельче деталь, чем фигура)")
-    ax.set_ylabel("средняя интенсивность ⟨|μ̂|²⟩")
-    ax.grid(True, which="major", color="#e6e6e6", lw=0.8)
+    fig, ax = plt.subplots(figsize=(8.2, 4.8), dpi=150)
+    names = {"hex": "шестиугольник (main.rs):\nрастёт без предела, ×1,05 за шаг",
+             "oct": "восьмиугольник (4D-тень):\nвыходит на постоянную"}
+    colours = {"hex": "#257de0", "oct": "#f47230"}
+    for key in ["hex", "oct"]:
+        ax.plot(ms, curves[key], color=colours[key], lw=2, marker="o", ms=5,
+                markeredgecolor="white", markeredgewidth=1)
+        ax.annotate(names[key], (ms[-1], curves[key][-1]), xytext=(10, 0), textcoords="offset points",
+                    va="center", color="#333333", fontsize=10, annotation_clip=False)
+    ax.set_xticks(ms)
+    ax.set_xticklabels([f"1/{2 ** m}" if m % 2 == 0 else "" for m in ms])
+    ax.set_xlabel("размер ячейки (доля ширины фигуры)")
+    ax.set_ylabel("скученность: пары рядом / пары рядом\nпри равномерном распределении")
+    ax.grid(True, axis="y", color="#e6e6e6", lw=0.8)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.set_xlim(1.6, 2 ** 11 * 9)
+    ax.set_xlim(ms[0] - 0.3, ms[-1] + 0.3)
     fig.tight_layout()
-    fig.savefig(f("e5_decay.png"))
+    fig.subplots_adjust(right=0.68)
+    fig.savefig(f("e6_clustering.png"))
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    todo = sys.argv[1:] or ["verify", "e1", "e2", "e3", "e4", "e5"]
+    todo = sys.argv[1:] or ["verify", "e1", "e2", "e3", "e4", "e5", "e6"]
     for name in todo:
         print(f"== {name}: {globals()[name].__doc__.strip().splitlines()[0]}")
         globals()[name]()

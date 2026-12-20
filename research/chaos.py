@@ -110,6 +110,79 @@ def fourier(V, xi, step=0.5, K=60):
     return out
 
 
+def correlation_dimension(digits):
+    """Exact correlation dimension D2 of X = sum_k 2^-k v_k, v_k uniform on integer `digits`.
+
+    Take two independent copies and follow s_n = 2 s_{n-1} + (v_n - v'_n), the difference
+    of their first n digits in units of 2^-n.  The copies are within ~2^-n of each other
+    only while s_n stays bounded, and once |s| exceeds the largest digit difference it
+    never comes back.  So P(|X - X'| < 2^-n) ~ lambda^n with lambda the spectral radius
+    of a finite transfer matrix, and D2 = -log2(lambda).  Returns (D2, lambda).
+    """
+    digits = [tuple(int(x) for x in d) for d in digits]
+    diffs = {}
+    for a in digits:
+        for b in digits:
+            d = tuple(x - y for x, y in zip(a, b))
+            diffs[d] = diffs.get(d, 0) + 1
+    bound = max(max(abs(x) for x in d) for d in diffs)
+    zero = (0,) * len(digits[0])
+    edges, todo = {}, [zero]
+    while todo:
+        s = todo.pop()
+        if s in edges:
+            continue
+        edges[s] = {}
+        for d, c in diffs.items():
+            t = tuple(2 * x + y for x, y in zip(s, d))
+            if max(abs(x) for x in t) <= bound:
+                edges[s][t] = c
+                todo.append(t)
+
+    def radius(states):
+        idx = {s: i for i, s in enumerate(states)}
+        T = np.zeros((len(states), len(states)))
+        for s in states:
+            for t, c in edges[s].items():
+                if t in idx:
+                    T[idx[s], idx[t]] = c
+        return max(abs(np.linalg.eigvals(T))) / len(digits) ** 2
+
+    # states that can return to 0 (lower bound) vs every bounded state (upper bound)
+    back = {zero}
+    grown = True
+    while grown:
+        grown = False
+        for s in edges:
+            if s not in back and any(t in back for t in edges[s]):
+                back.add(s)
+                grown = True
+    lo, hi = radius(sorted(back)), radius(sorted(edges))
+    assert abs(lo - hi) < 1e-12, "bounds differ: D2 is only bracketed"
+    return -np.log2(hi), hi
+
+
+def pair_density(V, ms, n_points=60_000_000, chains=200_000, R=1.0001, seed=1):
+    """P(two independent attractor points share a square cell of side 2R / 2^m), for m in ms.
+
+    Unbiased pair-count estimator sum n(n-1) / N(N-1) on chaos-game samples (2D only)."""
+    M = max(ms)
+    cnt = np.zeros(4 ** M, np.int64)
+    N = 0
+    for g in chaos_chunks(V, n_points=n_points, chains=chains, seed=seed):
+        u = ((g[:, 0] + R) / (2 * R) * 2 ** M).astype(np.int64)
+        v = ((g[:, 1] + R) / (2 * R) * 2 ** M).astype(np.int64)
+        cnt += np.bincount(v * 2 ** M + u, minlength=4 ** M)
+        N += len(g)
+    c = cnt.reshape(2 ** M, 2 ** M)
+    out = {}
+    for m in ms:
+        k = 2 ** (M - m)
+        cc = c.reshape(2 ** m, k, 2 ** m, k).sum((1, 3)).astype(np.float64)
+        out[m] = (cc * (cc - 1)).sum() / (N * (N - 1.0))
+    return out
+
+
 def level_set(V, n, r=0.5):
     """All points  sum_{k=1..n} r^(k-1) (1-r) v_k  (every address of length n)."""
     V = np.asarray(V, float)

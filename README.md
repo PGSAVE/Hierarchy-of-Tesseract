@@ -24,7 +24,9 @@ Interactive 4D viewer: open [viewer/index.html](viewer/index.html) in a browser.
 * Slicing it at W = const gives Sierpinski tetrahedra.
 * Diffraction test: the Fourier transform of the `main.rs` point distribution never decays
   along 2^n times its reciprocal lattice, so the distribution has no density (it is a singular
-  measure). The octagonal 4D shadow decays like q^-2.94 instead.
+  measure).
+* Its correlation dimension is exactly log2(9 - 3*sqrt(3)) = 1.92746 (a 2x2 transfer matrix),
+  confirmed by pair counting. The octagonal 4D shadow gives 2.000.
 
 ![hexagon and its 3D preimage](research/figures/e1_summary.png)
 ![4D fractal as a cube coloured by W](research/figures/e4_cube_W.png)
